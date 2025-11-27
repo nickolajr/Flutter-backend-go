@@ -8,7 +8,7 @@ import (
 )
 
 type Metadata struct {
-	name string
+	Name string
 }
 
 func GetMetadata(fpath string) Metadata {
@@ -57,7 +57,6 @@ func GetMetadata(fpath string) Metadata {
 	}
 
 	var data Metadata
-	data.name = name
-
+	data.Name = name  
 	return data
 }

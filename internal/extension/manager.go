@@ -4,57 +4,84 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
+	"strings"
 )
 
 func GetExtensions() map[string]Metadata {
 	root := "./extensions"
 	files := map[string]Metadata{}
 
-	handler := func(p string, d fs.DirEntry, err error) error {
-
-		switch {
-		case err != nil:
-			return err
-		case shouldSkipDir(p, d):
-			return fs.SkipDir
-		case d.IsDir():
-			return nil
-		case shouldSkipFile(p, d):
-			return nil
-		default:
-			fqn, e := filepath.Abs(path.Join(root, p))
-			if e != nil {
-				return e
-			}
-			metadata := GetMetadata(fqn)
-			files[fqn] = metadata
+	// Check if extensions directory exists
+	if _, err := os.Stat(root); os.IsNotExist(err) {
+		fmt.Printf("Extensions directory '%s' does not exist, creating it...\n", root)
+		err := os.MkdirAll(root, 0755)
+		if err != nil {
+			fmt.Printf("Failed to create extensions directory: %v\n", err)
+			return files
 		}
+		fmt.Printf("Extensions directory created successfully\n")
+		return files
+	}
+
+	handler := func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		// Skip directories (we only want files)
+		if d.IsDir() {
+			return nil
+		}
+
+		// Skip non-Lua files
+		if !strings.HasSuffix(strings.ToLower(p), ".lua") {
+			return nil
+		}
+
+		// Get absolute path to the file
+		absPath := filepath.Join(root, p)
+		absPath, err = filepath.Abs(absPath)
+		if err != nil {
+			fmt.Printf("Error getting absolute path for %s: %v\n", p, err)
+			return nil
+		}
+
+		// Get metadata and add to map
+		metadata := GetMetadata(absPath)
+		files[absPath] = metadata
+		
+		// Use the correct field name - now it's Name (uppercase)
+		fmt.Printf("Loaded extension: %s (%s)\n", absPath, metadata.Name)
 
 		return nil
 	}
 
-	err := fs.WalkDir(os.DirFS(root), ".", handler)
+	err := filepath.WalkDir(root, handler)
 	if err != nil {
-		panic(err)
+		fmt.Printf("Error walking extensions directory: %v\n", err)
 	}
 
-	for fqn, contents := range files {
-		fmt.Printf("%s: %s\n", fqn, contents.name)
-	}
-
+	fmt.Printf("Total extensions loaded: %d\n", len(files))
 	return files
 }
 
-func shouldSkipDir(path string, d fs.DirEntry) (skip bool) {
-	// TODO: set skip to true to indicate that this directory should be skipped.
-	// If the current direcotry entry is a file and this returns true, then
-	// the remainder of its containing directory are skipped.
-	return skip
+func shouldSkipDir(path string, d fs.DirEntry) bool {
+	// Skip hidden directories (starting with .)
+	if d.IsDir() && strings.HasPrefix(filepath.Base(path), ".") {
+		return true
+	}
+	return false
 }
 
-func shouldSkipFile(path string, d fs.DirEntry) (skip bool) {
-	// TODO: set skip to true to ignore this file
-	return skip
+func shouldSkipFile(path string, d fs.DirEntry) bool {
+	// Skip hidden files and non-Lua files
+	name := filepath.Base(path)
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	if !strings.HasSuffix(strings.ToLower(name), ".lua") {
+		return true
+	}
+	return false
 }
